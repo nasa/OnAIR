@@ -27,7 +27,9 @@ import message_headers as msg_hdr
 
 from onair.data_handling.parser_util import *
 
-# Note: The double buffer does not clear between switching. If fresh data doesn't come in, stale data is returned (delayed by 1 frame)
+# Note: get_next blanks the write buffer to "-" when it switches buffers, so each frame
+# holds only the fields received since the previous frame. "-" means "not received this
+# frame"; [0] means "never received" and can appear only in the first frame.
 
 
 class DataSource(OnAirDataSource):
@@ -142,6 +144,11 @@ class DataSource(OnAirDataSource):
             self.new_data = False
             self.double_buffer_read_index = (self.double_buffer_read_index + 1) % 2
             read_index = self.double_buffer_read_index
+            # Blank the new write buffer so the next frame holds only the fields
+            # received before it is read. Assign a new list rather than filling
+            # in place, so a frame returned by an earlier call is never modified.
+            write_buffer = self.currentData[(read_index + 1) % 2]
+            write_buffer["data"] = ["-"] * len(write_buffer["data"])
 
         return self.currentData[read_index]["data"]
 
@@ -175,28 +182,29 @@ class DataSource(OnAirDataSource):
                 )
             )
 
-            # TODO: Lock needed here?
             self.get_current_data(recv_msg, data_struct, app_name)
 
     def get_current_data(self, recv_msg, data_struct, app_name):
-        # TODO: Lock needed here?
-        current_buffer = self.currentData[(self.double_buffer_read_index + 1) % 2]
-
-        # Skip the header, walk through the stuct
-        for field_name, field_type in recv_msg._fields_[1:]:
-            field_names = self.gather_field_names(field_name, field_type)
-
-            for name in field_names:
-                idx = current_buffer["headers"].index(app_name + "." + name)
-                # Pull the data out of the message buy walking down the nested types
-                data = ""
-                current_object = recv_msg
-                for sub_type in name.split("."):
-                    current_object = getattr(current_object, sub_type)
-                    data = str(current_object)  # note does not work for arrays?
-                current_buffer["data"][idx] = data
-
+        # Hold the lock from choosing the write buffer to setting new_data, so
+        # get_next cannot switch or blank the buffer while this message is
+        # being written into it.
         with self.new_data_lock:
+            current_buffer = self.currentData[(self.double_buffer_read_index + 1) % 2]
+
+            # Skip the header, walk through the stuct
+            for field_name, field_type in recv_msg._fields_[1:]:
+                field_names = self.gather_field_names(field_name, field_type)
+
+                for name in field_names:
+                    idx = current_buffer["headers"].index(app_name + "." + name)
+                    # Pull the data out of the message buy walking down the nested types
+                    data = ""
+                    current_object = recv_msg
+                    for sub_type in name.split("."):
+                        current_object = getattr(current_object, sub_type)
+                        data = str(current_object)  # note does not work for arrays?
+                    current_buffer["data"][idx] = data
+
             self.new_data = True
 
     def has_data(self):

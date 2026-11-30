@@ -411,6 +411,99 @@ def test_sbn_adapter_DataSource_get_next_waits_until_new_data_is_available(mocke
     assert result == expected_result
 
 
+def test_sbn_adapter_DataSource_get_next_blanks_the_new_write_buffer():
+    """The write buffer becomes all "-" and the returned frame is unchanged."""
+    # Arrange
+    cut = DataSource.__new__(DataSource)
+    cut.new_data = True
+    cut.new_data_lock = MagicMock()
+    cut.double_buffer_read_index = pytest.gen.randint(0, 1)
+    n = pytest.gen.randint(1, 9)
+    read_data = [str(i) for i in range(n)]
+    old_write_data = [f"old_{i}" for i in range(n)]
+    expected_write_index = cut.double_buffer_read_index
+    expected_read_index = (expected_write_index + 1) % 2
+    cut.currentData = [None, None]
+    cut.currentData[expected_read_index] = {"data": read_data}
+    cut.currentData[expected_write_index] = {"data": old_write_data}
+
+    # Act
+    result = cut.get_next()
+
+    # Assert
+    assert result is read_data
+    assert result == [str(i) for i in range(n)]
+    assert cut.double_buffer_read_index == expected_read_index
+    assert cut.currentData[expected_write_index]["data"] == ["-"] * n
+    assert old_write_data == [f"old_{i}" for i in range(n)]
+
+
+def test_sbn_adapter_DataSource_get_next_blanks_under_new_data_lock():
+    """The write buffer is blanked while new_data_lock is held."""
+    # Arrange
+    cut = DataSource.__new__(DataSource)
+    cut.new_data = True
+    cut.new_data_lock = threading.Lock()
+    cut.double_buffer_read_index = 0
+    lock_held_when_blanked = []
+
+    class RecordingBuffer(dict):
+        """Records whether the lock is held when the buffer's data is replaced."""
+
+        def __setitem__(self, key, value):
+            lock_held_when_blanked.append(cut.new_data_lock.locked())
+            super().__setitem__(key, value)
+
+    cut.currentData = [RecordingBuffer(data=["a"]), {"data": ["b"]}]
+
+    # Act
+    cut.get_next()
+
+    # Assert
+    assert lock_held_when_blanked == [True]
+    assert cut.currentData[0]["data"] == ["-"]
+
+
+def test_sbn_adapter_DataSource_frames_hold_only_fields_received_since_last_frame(
+    mocker,
+):
+    """Each frame holds only what arrived since the previous get_next."""
+    # Arrange
+    cut = DataSource.__new__(DataSource)
+    cut.new_data = False
+    cut.new_data_lock = threading.Lock()
+    cut.double_buffer_read_index = 0
+    headers = ["app.x", "app.y"]
+    cut.currentData = [
+        {"headers": list(headers), "data": [[0], [0]]},
+        {"headers": list(headers), "data": [[0], [0]]},
+    ]
+    mocker.patch.object(
+        cut, "gather_field_names", side_effect=lambda name, _field_type: [name]
+    )
+
+    def receive(field, value):
+        """Deliver one message carrying a single field."""
+        recv_msg = MagicMock()
+        recv_msg._fields_ = [("TlmHeader", MagicMock()), (field, MagicMock())]
+        setattr(recv_msg, field, value)
+        cut.get_current_data(recv_msg, MagicMock(), "app")
+
+    # Act
+    receive("x", 1)
+    frame_1 = cut.get_next()
+    receive("y", 2)
+    frame_2 = cut.get_next()
+    receive("x", 1)
+    frame_3 = cut.get_next()
+
+    # Assert
+    assert frame_1 == ["1", [0]]  # y never received
+    assert frame_2 == ["-", "2"]  # x not received since frame 1
+    assert frame_3 == ["1", "-"]  # a repeated value still shows as received
+    assert frame_1 == ["1", [0]]  # earlier frames are not modified
+
+
 # has_more tests
 def test_sbn_adapter_DataSource_has_more_always_returns_True():
     # copied from test_redis_adapter.py
@@ -561,6 +654,39 @@ def test_sbn_adapter_DataSource_get_current_data_unpacks_sub_fields_correctly(mo
     # Assert
     assert cut.currentData[(cut.double_buffer_read_index + 1) % 2] == expected_data
     assert cut.new_data == True
+
+
+def test_sbn_adapter_DataSource_get_current_data_writes_under_new_data_lock(mocker):
+    """The message is written and new_data set while new_data_lock is held."""
+    # Arrange
+    cut = DataSource.__new__(DataSource)
+    cut.new_data = False
+    cut.new_data_lock = threading.Lock()
+    cut.double_buffer_read_index = pytest.gen.randint(0, 1)
+    cut.currentData = [
+        {"headers": ["app.x"], "data": [[0]]},
+        {"headers": ["app.x"], "data": [[0]]},
+    ]
+    lock_held_while_writing = []
+
+    def gather_field_names(name, _field_type):
+        """Record whether the lock is held while the message is written."""
+        lock_held_while_writing.append(cut.new_data_lock.locked())
+        return [name]
+
+    mocker.patch.object(cut, "gather_field_names", side_effect=gather_field_names)
+    recv_msg = MagicMock()
+    recv_msg._fields_ = [("TlmHeader", MagicMock()), ("x", MagicMock())]
+    recv_msg.x = 7
+
+    # Act
+    cut.get_current_data(recv_msg, MagicMock(), "app")
+
+    # Assert
+    assert lock_held_while_writing == [True]
+    assert not cut.new_data_lock.locked()
+    assert cut.new_data is True
+    assert cut.currentData[(cut.double_buffer_read_index + 1) % 2]["data"] == ["7"]
 
 
 # has_data tests
