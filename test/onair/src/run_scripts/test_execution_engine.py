@@ -15,6 +15,17 @@ from unittest.mock import MagicMock
 import onair.src.run_scripts.execution_engine as execution_engine
 from onair.src.run_scripts.execution_engine import ExecutionEngine
 
+def test_parse_plugins_dict_rejects_duplicate_plugin_names():
+    # Arrange
+    arg_plugins_dict = "{'dup': 'a.py', 'dup': 'b.py'}"
+    execution_engine_obj = ExecutionEngine.__new__(ExecutionEngine)
+    execution_engine_obj.config_filepath = "test_config.ini"
+
+    # Act / Assert
+    with pytest.raises(ValueError, match="Duplicate plugin name"):
+        execution_engine_obj.parse_plugins_dict(arg_plugins_dict)
+
+
 # __init__ tests
 
 
