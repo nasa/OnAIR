@@ -105,6 +105,23 @@ class ExecutionEngine:
                 config["PLUGINS"]["ComplexPluginDict"]
             )
 
+            # Plugin names must also be unique across plugin types.
+            all_plugin_names = (
+                list(self.knowledge_rep_plugin_dict or {})
+                + list(self.learners_plugin_dict or {})
+                + list(self.planners_plugin_dict or {})
+                + list(self.complex_plugin_dict or {})
+            )
+            duplicate_names = sorted(
+                {name for name in all_plugin_names if all_plugin_names.count(name) > 1}
+            )
+            if duplicate_names:
+                raise ValueError(
+                    f"Duplicate plugin name(s) {duplicate_names} across plugin "
+                    f"types in config file '{self.config_filepath}'. "
+                    "Plugin names must be unique."
+                )
+
             # Parse Service information
             if config.has_section("SERVICES"):
                 self.services_dict = self.parse_services_dict(config["SERVICES"])
@@ -124,6 +141,21 @@ class ExecutionEngine:
         # Parse Required Data: Plugin name to path dict
         ast_plugin_dict = self.ast_parse_eval(config_plugin_dict)
         if isinstance(ast_plugin_dict.body, ast.Dict):
+            # Plugin names must be unique: a repeated name in the dict
+            # would otherwise silently overwrite the earlier entry.
+            plugin_names = [
+                key.value
+                for key in ast_plugin_dict.body.keys
+                if isinstance(key, ast.Constant)
+            ]
+            duplicate_names = sorted(
+                {name for name in plugin_names if plugin_names.count(name) > 1}
+            )
+            if duplicate_names:
+                raise ValueError(
+                    f"Duplicate plugin name(s) {duplicate_names} in config file "
+                    f"'{self.config_filepath}'. Plugin names must be unique."
+                )
             temp_plugin_dict = ast.literal_eval(config_plugin_dict)
         else:
             raise ValueError(
