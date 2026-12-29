@@ -59,7 +59,7 @@ def floatify_input(_input, remove_str=False):
                 floatified.append(x)
             except:
                 if remove_str == False:
-                    floatified.append(0.0)
+                    floatified.append(math.nan)  # bad data, not a real 0.0
                 else:
                     continue
                 continue
