@@ -9,6 +9,7 @@
 
 from .tlm_json_parser import parseTlmConfJson, str2lst
 import datetime
+import math
 
 
 def extract_meta_data_handle_ss_breakdown(meta_data_file, ss_breakdown):
@@ -58,7 +59,7 @@ def floatify_input(_input, remove_str=False):
                 floatified.append(x)
             except:
                 if remove_str == False:
-                    floatified.append(0.0)
+                    floatified.append(math.nan)  # bad data, not a real 0.0
                 else:
                     continue
                 continue
