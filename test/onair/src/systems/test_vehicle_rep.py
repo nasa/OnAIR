@@ -137,6 +137,28 @@ def test_VehicleRepresentation_update_calls_update_constructs_then_update_curr_d
     )
 
 
+def test_VehicleRepresentation_update_status_is_unknown_until_tested_value_is_received():
+    # Arrange
+    headers = ["TIME", "VOLTAGE", "MODE"]
+    tests = [
+        [["NOOP"]],
+        [["FEASIBILITY", 10, 20]],
+        [["STATE", [1], [2], [3]]],
+    ]
+    cut = VehicleRepresentation(headers, tests)
+
+    # Act
+    cut.update([1.0, "-", "-"])
+    first_status = cut.get_status()
+    cut.update([2.0, 5.0, 1.0])
+    second_status = cut.get_status()
+
+    # Assert
+    assert first_status == "---"
+    assert second_status == "RED"  # VOLTAGE is below its lowest bound
+    assert cut.get_current_faulting_mnemonics() == ["VOLTAGE"]
+
+
 # update_constructs tests
 def test_VehicleRepresentation_update_constructs_does_nothing_when_knowledge_synthesis_constructs_are_empty(
     mocker,

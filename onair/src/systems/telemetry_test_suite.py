@@ -65,6 +65,9 @@ class TelemetryTestSuite:
     ################   Test Suites  ################
 
     def state(self, val, test_params, epsilon):
+        if val == "-":  # no value, status is unknown
+            return "---", [({"RED", "YELLOW", "GREEN"}, 1.0)]
+
         mass_assignments = []
         val = float(val)
         green = test_params[0]
@@ -104,6 +107,9 @@ class TelemetryTestSuite:
         # after [1] is red
         """
         assert (len(test_params) == 2) or (len(test_params) == 4)
+
+        if val == "-":  # no value, status is unknown
+            return "---", [({"RED", "YELLOW", "GREEN"}, 1.0)]
 
         stat = "---"
         mass_assignments = []
