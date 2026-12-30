@@ -525,6 +525,20 @@ def test_TelemetryTestSuite_state_returns_tuple_of_str_3_dashes_and_list_contain
     assert result == ("---", [({"RED", "YELLOW", "GREEN"}, 1.0)])
 
 
+def test_TelemetryTestSuite_state_returns_unknown_status_when_val_is_dash():
+    # Arrange
+    arg_test_params = [[1], [2], [3]]
+    arg_epsilon = MagicMock()
+
+    cut = TelemetryTestSuite.__new__(TelemetryTestSuite)
+
+    # Act
+    result = cut.state("-", arg_test_params, arg_epsilon)
+
+    # Assert
+    assert result == ("---", [({"RED", "YELLOW", "GREEN"}, 1.0)])
+
+
 # feasibility tests
 def test_TelemetryTestSuite_feasibility_asserts_len_given_test_params_is_not_2_or_4(
     mocker,
@@ -1061,6 +1075,22 @@ def test_TelemetryTestSuite_feasibility_return_expected_stat_and_mass_assignment
 
     # Assert
     assert result == ("YELLOW", [({"YELLOW", "GREEN"}, 1.0)])
+
+
+@pytest.mark.parametrize("arg_test_params", [[1, 2], [1, 2, 3, 4]])
+def test_TelemetryTestSuite_feasibility_returns_unknown_status_when_val_is_dash(
+    arg_test_params,
+):
+    # Arrange
+    arg_epsilon = MagicMock()
+
+    cut = TelemetryTestSuite.__new__(TelemetryTestSuite)
+
+    # Act
+    result = cut.feasibility("-", arg_test_params, arg_epsilon)
+
+    # Assert
+    assert result == ("---", [({"RED", "YELLOW", "GREEN"}, 1.0)])
 
 
 # noop tests
