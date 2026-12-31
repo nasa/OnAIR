@@ -41,6 +41,8 @@ class Agent:
     def reason(self, frame):
         aggregate_high_level_info = {}
         self.vehicle_rep.update(frame)
+        self.mission_status = self.vehicle_rep.get_status()
+        self.bayesian_status = self.vehicle_rep.get_bayesian_status()
         aggregate_high_level_info["vehicle_rep"] = (
             self.vehicle_rep.get_state_information()
         )

@@ -217,3 +217,21 @@ def test_Agent_diagnose_returns_empty_Dict():
     # Assert
     assert type(result) == dict
     assert result == {}
+
+
+
+def test_Agent_reason_refreshes_statuses_after_update():
+    agent_instance = Agent.__new__(Agent)
+    agent_instance.vehicle_rep = MagicMock()
+    agent_instance.mission_status = {}
+    agent_instance.bayesian_status = {}
+    agent_instance.vehicle_rep.get_status.return_value = {"fresh": 1}
+    agent_instance.vehicle_rep.get_bayesian_status.return_value = {"fresh": 0.5}
+    agent_instance.learning_systems = MagicMock()
+    agent_instance.planning_systems = MagicMock()
+    agent_instance.complex_reasoning_systems = MagicMock()
+
+    agent_instance.reason(["1.0"])
+
+    assert agent_instance.mission_status == {"fresh": 1}
+    assert agent_instance.bayesian_status == {"fresh": 0.5}
