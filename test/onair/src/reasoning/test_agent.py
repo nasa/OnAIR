@@ -229,7 +229,7 @@ def test_Agent_reason_refreshes_statuses_after_update():
     agent_instance.vehicle_rep.get_bayesian_status.return_value = {"fresh": 0.5}
     agent_instance.learning_systems = MagicMock()
     agent_instance.planning_systems = MagicMock()
-    agent_instance.complex_systems = MagicMock()
+    agent_instance.complex_reasoning_systems = MagicMock()
 
     agent_instance.reason(["1.0"])
 
